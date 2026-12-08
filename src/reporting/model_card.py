@@ -1,13 +1,14 @@
 from artifact.manifest import ModelManifest
 from reporting.markdown import document, percent, section, table
+from training.models import Algorithm
 
 _ALGORITHMS = {
-    "logistic_regression": "LogisticRegression со StandardScaler",
-    "hist_gradient_boosting": "HistGradientBoostingClassifier (градиентный бустинг деревьев)",
+    Algorithm.LOGISTIC_REGRESSION: "LogisticRegression со StandardScaler",
+    Algorithm.HIST_GRADIENT_BOOSTING: "HistGradientBoostingClassifier",
 }
 
 
-def render_model_card(manifest: ModelManifest) -> str:
+def render_model_card(manifest: ModelManifest, algorithm: Algorithm) -> str:
     metrics = manifest.metrics
     lag = manifest.prediction_lag_bars
     return document(
@@ -29,7 +30,7 @@ def render_model_card(manifest: ModelManifest) -> str:
         ),
         section(
             "Модель",
-            f"{_ALGORITHMS.get(manifest.algorithm, manifest.algorithm)}, "
+            f"{_ALGORITHMS[algorithm]}, "
             "`class_weight=balanced`, изотоническая калибровка вероятностей по времени. "
             "Алгоритм выбран по macro F1 на validation. Порог TURN-классов "
             f"{manifest.event_turn_threshold} выбран на validation. Признаки "

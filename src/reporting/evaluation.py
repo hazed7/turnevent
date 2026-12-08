@@ -22,7 +22,7 @@ def render_evaluation(
     model_version: str,
     report: EvaluationReport,
     split: SplitManifest,
-    by_lag: Mapping[int, EventMetrics],
+    by_lag: Mapping[int, tuple[Algorithm, EventMetrics]],
 ) -> str:
     model = report.test_event[Predictor.MODEL]
     return document(
@@ -99,21 +99,22 @@ def render_evaluation(
         section(
             "Момент сигнала",
             table(
-                ["Лаг, бары", "macro F1", "balanced acc", "false-turn rate", "найдено"],
+                ["Лаг, бары", "Алгоритм", "macro F1", "balanced acc", "false-turn rate", "найдено"],
                 [
                     [
                         lag,
-                        m.macro_f1,
-                        m.balanced_accuracy,
-                        percent(m.false_turn_rate),
-                        percent(m.detection.detection_rate),
+                        ALGORITHM_NAMES[algorithm],
+                        metrics.macro_f1,
+                        metrics.balanced_accuracy,
+                        percent(metrics.false_turn_rate),
+                        percent(metrics.detection.detection_rate),
                     ]
-                    for lag, m in sorted(by_lag.items())
+                    for lag, (algorithm, metrics) in sorted(by_lag.items())
                 ],
             ),
             "Лаг 0 — предсказание на самом баре разворота, когда подтверждающих баров ещё "
             "нет; лаг 3 — сигнал о подтверждённом развороте. Выбор лага — продуктовое "
-            "решение, а не подгонка под метрику.",
+            "решение, а не подгонка под метрику. На каждом лаге алгоритм выбран отдельно.",
         ),
         section(
             "Ограничения",
@@ -166,14 +167,17 @@ def _rd_rule(report: EvaluationReport) -> str:
 
 def _algorithms(report: EvaluationReport) -> tuple[str, ...]:
     selected = ALGORITHM_NAMES[report.selected_algorithm]
+    candidates = ", ".join(
+        ALGORITHM_NAMES[algorithm] for algorithm in report.validation_by_algorithm
+    )
+    if len(report.validation_by_algorithm) == 1:
+        selection = f"В bundle включён единственный настроенный алгоритм: **{selected}**."
+    else:
+        selection = f"В bundle включён алгоритм с лучшим macro F1 на validation: **{selected}**."
     intro = (
-        "Основной алгоритм — LogisticRegression; альтернатива — градиентный бустинг "
-        "деревьев (HistGradientBoosting). Причина эксперимента: метка — пороговое правило "
-        "по ценам (экстремум окна и откат относительно ATR), а линейная модель не выражает "
-        "такие условия «и/если». Оба алгоритма обучены на train с одинаковыми признаками, "
-        "весами классов и калибровкой; порог TURN-классов подобран на validation для каждого. "
-        f"В bundle попадает алгоритм с лучшим macro F1 на validation: **{selected}**. "
-        "Test показан для справки и в выборе не участвовал."
+        f"Проверены алгоритмы: {candidates}. "
+        "Порог TURN-классов подобран на validation для каждого. "
+        f"{selection} Test в выборе не участвовал."
     )
     rows = [
         [

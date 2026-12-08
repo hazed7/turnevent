@@ -113,14 +113,20 @@ def train(config: PipelineConfig) -> ModelManifest:
         target = config.paths.manifests / ("model-manifest.json" if name == MANIFEST_FILE else name)
         write_text_atomic(target, (bundle / name).read_text(encoding="utf-8"))
     by_lag = {
-        config.training.prediction_lag_bars: result.report.test_event[Predictor.MODEL],
-        COMPARED_LAG: early.report.test_event[Predictor.MODEL],
+        config.training.prediction_lag_bars: (
+            result.report.selected_algorithm,
+            result.report.test_event[Predictor.MODEL],
+        ),
+        COMPARED_LAG: (early.report.selected_algorithm, early.report.test_event[Predictor.MODEL]),
     }
     write_text_atomic(
         config.paths.reports / "evaluation.md",
         render_evaluation(manifest.model_version, result.report, result.split, by_lag),
     )
-    write_text_atomic(config.paths.reports / "model-card.md", render_model_card(manifest))
+    write_text_atomic(
+        config.paths.reports / "model-card.md",
+        render_model_card(manifest, result.report.selected_algorithm),
+    )
     return manifest
 
 
