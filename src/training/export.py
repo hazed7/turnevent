@@ -41,7 +41,10 @@ def export_bundle(
             mode="json"
         ),
         SPLIT_MANIFEST_FILE: result.split.model_dump(mode="json"),
-        TRAINING_CONFIG_FILE: config.model_dump(mode="json"),
+        TRAINING_CONFIG_FILE: {
+            **config.model_dump(mode="json"),
+            "selected_algorithm": result.report.selected_algorithm.value,
+        },
     }
     checksums = {name: fingerprint(document) for name, document in documents.items()}
 

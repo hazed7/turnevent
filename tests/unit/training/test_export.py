@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from artifact.bundle import load_bundle
+from artifact.bundle import MANIFEST_FILE, load_bundle
 from core.runtime import describe_runtime
 from core.serialization import fingerprint
 from dataset.cleaning import CleanDataset
@@ -11,15 +11,15 @@ from dataset.loader import SourceFormat
 from dataset.manifest import DatasetManifest
 from features.builder import FEATURE_BUILDER_VERSION, FEATURE_NAMES
 from labels.generator import LABEL_SPEC_VERSION
-from training.export import export_bundle
+from training.export import TRAINING_CONFIG_FILE, export_bundle
 from training.pipeline import Predictor, TrainingConfig, TrainingResult, train_and_evaluate
 
 PROJECT_ROOT = Path(__file__).parents[3]
 
 
 @pytest.fixture(scope="module")
-def result(clean: CleanDataset) -> TrainingResult:
-    return train_and_evaluate(clean, TrainingConfig())
+def result(clean: CleanDataset, fast_training: TrainingConfig) -> TrainingResult:
+    return train_and_evaluate(clean, fast_training)
 
 
 @pytest.fixture(scope="module")
@@ -75,6 +75,9 @@ def test_bundle_documents_match_their_checksums(
         "split-manifest.json",
         "training-config.json",
     }
+    assert "algorithm" not in json.loads((tmp_path / MANIFEST_FILE).read_text())
+    metadata = json.loads((tmp_path / TRAINING_CONFIG_FILE).read_text())
+    assert metadata["selected_algorithm"] == result.report.selected_algorithm.value
     for name, checksum in manifest.documents.items():
         assert fingerprint(json.loads((tmp_path / name).read_text())) == checksum
 
