@@ -9,6 +9,7 @@ from core.runtime import describe_runtime
 from dataset.audit import build_data_audit
 from dataset.cleaning import clean_historical
 from dataset.loader import load_historical
+from dataset.preparation import PreparationRecord
 from dataset.synthetic import SyntheticConfig, write_synthetic_csv
 from inference.runner import run_inference
 from labels.definition import summarize_labels
@@ -45,6 +46,34 @@ def test_data_audit_covers_the_sow_checklist(tmp_path: Path) -> None:
         assert f"## {heading}" in text
     assert raw.source.sha256 in text
     assert "`signal_barrier` не читается в память" in text
+    assert "**Обнаружено в источнике и исключено при загрузке.**" in text
+
+
+def test_data_audit_shows_exclusion_made_at_preparation(tmp_path: Path) -> None:
+    source = tmp_path / "history.csv"
+    write_synthetic_csv(SyntheticConfig(n_symbols=1, bars_per_symbol=200), source)
+    prepared = tmp_path / "prepared.csv"
+    prepared.write_text(
+        "\n".join(",".join(line.split(",")[:8]) for line in source.read_text().splitlines()),
+        encoding="utf-8",
+    )
+    raw = load_historical(prepared)
+    clean = clean_historical(raw.frame)
+    runtime = describe_runtime(PROJECT_ROOT)
+    labels = summarize_labels(generate_labels(clean, LabelConfig()))
+    record = PreparationRecord(
+        manifest_file="prepared.manifest.json", source_files=5, excluded_columns=("signal_barrier",)
+    )
+
+    def render(preparation: PreparationRecord | None) -> str:
+        audit = build_data_audit(raw, clean, runtime, preparation=preparation)
+        return render_data_audit(audit, labels, LabelConfig(), ())
+
+    text = render(record)
+    assert "**Обнаружено в исходных CSV и исключено при подготовке.**" in text
+    assert "обработано файлов: 5" in text
+    assert "`prepared.manifest.json`" in text
+    assert "**В источнике не обнаружено.**" in render(None)
 
 
 def test_evaluation_compares_model_baselines_and_lags(trained_result: TrainingResult) -> None:
@@ -61,6 +90,7 @@ def test_evaluation_compares_model_baselines_and_lags(trained_result: TrainingRe
     assert "| 0 | HistGradientBoosting |" in text
     assert "| 3 | LogisticRegression |" in text
     assert "## Выбор алгоритма" in text
+    assert "Причина эксперимента:" in text
     for name in ("| LogisticRegression |", "| HistGradientBoosting |"):
         assert name in text
 

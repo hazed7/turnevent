@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import math
 import re
 from collections import Counter
@@ -17,6 +18,7 @@ import pyarrow.parquet as pq
 from contracts.market import BAR_INTERVAL_MS, HISTORICAL_COLUMNS, MODEL_INPUT_COLUMNS
 from core.errors import DataContractError
 from core.files import publish_exclusive
+from core.frozen import FrozenModel
 from core.serialization import sha256_bytes, sha256_file, to_pretty_json
 
 CHECKSUMS: Final = Path("manifests/2026-10-sha256sums.txt")
@@ -198,7 +200,7 @@ def prepare_dataset(
 ) -> dict[str, object]:
     if output.suffix != ".parquet":
         raise DataContractError("output must have .parquet extension")
-    manifest_path = output.with_suffix(output.suffix + ".manifest.json")
+    manifest_path = preparation_manifest_path(output)
     if any(path.exists() or path.is_symlink() for path in (output, manifest_path)):
         raise DataContractError(
             "output or preparation manifest already exists; choose a new output"
@@ -244,3 +246,36 @@ def prepare_dataset(
         temporary_manifest.write_text(to_pretty_json(manifest), encoding="utf-8")
         publish_exclusive((target, output), (temporary_manifest, manifest_path))
     return manifest
+
+
+class PreparationRecord(FrozenModel):
+    manifest_file: str
+    source_files: int
+    excluded_columns: tuple[str, ...]
+
+
+def preparation_manifest_path(dataset: Path) -> Path:
+    return dataset.with_suffix(dataset.suffix + ".manifest.json")
+
+
+def read_preparation(dataset: Path, sha256: str) -> PreparationRecord | None:
+    path = preparation_manifest_path(dataset)
+    if not path.is_file():
+        return None
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise DataContractError(f"unreadable preparation manifest {path.name}: {exc}") from exc
+    if not isinstance(manifest, dict) or manifest.get("output_sha256") != sha256:
+        raise DataContractError(
+            f"preparation manifest {path.name} does not describe {dataset.name}"
+        )
+    excluded = manifest.get("excluded_columns")
+    files = manifest.get("selected_files")
+    if not isinstance(excluded, list) or not all(isinstance(c, str) for c in excluded):
+        raise DataContractError(f"preparation manifest {path.name}: invalid excluded_columns")
+    if not isinstance(files, int) or isinstance(files, bool):
+        raise DataContractError(f"preparation manifest {path.name}: invalid selected_files")
+    return PreparationRecord(
+        manifest_file=path.name, source_files=files, excluded_columns=tuple(excluded)
+    )
