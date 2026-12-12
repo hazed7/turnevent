@@ -18,6 +18,7 @@ from dataset.audit import build_data_audit
 from dataset.cleaning import CleanDataset, clean_historical
 from dataset.loader import RawDataset, load_historical
 from dataset.manifest import build_dataset_manifest
+from dataset.preparation import read_preparation
 from dataset.synthetic import write_synthetic_csv
 from inference.runner import run_inference
 from inference.source import fetch_envelope, read_fixture
@@ -80,7 +81,12 @@ def audit(config: PipelineConfig) -> Path:
     write_text_atomic(
         report,
         render_data_audit(
-            build_data_audit(raw, clean, describe_runtime(Path.cwd())),
+            build_data_audit(
+                raw,
+                clean,
+                describe_runtime(Path.cwd()),
+                preparation=read_preparation(config.paths.dataset, raw.source.sha256),
+            ),
             summarize_labels(labels),
             config.training.labels,
             label_sensitivity(clean, config.training.labels),

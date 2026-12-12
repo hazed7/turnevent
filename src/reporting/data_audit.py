@@ -37,14 +37,7 @@ def render_data_audit(
                 ],
             ),
         ),
-        section(
-            "signal_barrier",
-            f"В используемом датасете: **{'есть' if source.signal_barrier_present else 'нет'}**. "
-            f"Загружены только колонки {', '.join(f'`{c}`' for c in audit.loaded_columns)}: "
-            f"`{Column.SIGNAL_BARRIER}` не читается в память, поэтому не может попасть в "
-            "признаки, разметку, веса или фильтры. Это проверяет property-тест: любые "
-            "значения `signal_barrier` дают побайтово одинаковый чистый датасет.",
-        ),
+        section("signal_barrier", _signal_barrier(audit)),
         section(
             "Чистка",
             f"Политика `{audit.cleaning.policy_version}`. Каждая строка отброшена по первой "
@@ -130,4 +123,30 @@ def render_data_audit(
             ),
             f"`uv.lock` sha256: `{audit.runtime.lockfile_sha256}`",
         ),
+    )
+
+
+def _signal_barrier(audit: DataAudit) -> str:
+    source = audit.source
+    preparation = audit.preparation
+    loaded = ", ".join(f"`{c}`" for c in audit.loaded_columns)
+    if source.signal_barrier_present:
+        headline = "Обнаружено в источнике и исключено при загрузке."
+        details = f"Из `{source.file_name}` читаются только колонки {loaded}."
+    elif preparation is not None and Column.SIGNAL_BARRIER in preparation.excluded_columns:
+        headline = "Обнаружено в исходных CSV и исключено при подготовке."
+        details = (
+            "Подготовка принимает только CSV с полным историческим заголовком, включая "
+            f"`{Column.SIGNAL_BARRIER}` (обработано файлов: {preparation.source_files}), и "
+            f"записывает в `{source.file_name}` только колонки {loaded}. Это зафиксировано в "
+            f"манифесте подготовки `{preparation.manifest_file}`; sha256 результата в нём "
+            "совпадает с аудируемым файлом."
+        )
+    else:
+        headline = "В источнике не обнаружено."
+        details = f"Из `{source.file_name}` загружены колонки {loaded}."
+    return (
+        f"**{headline}** {details} `{Column.SIGNAL_BARRIER}` не читается в память, поэтому "
+        "не может попасть в признаки, разметку, веса или фильтры. Это проверяет property-тест: "
+        "любые значения `signal_barrier` дают побайтово одинаковый чистый датасет."
     )
