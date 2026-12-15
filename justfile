@@ -41,5 +41,8 @@ data-audit config="configs/real-data.yaml":
 train-real config="configs/real-data.yaml":
     uv run python -m cli --config {{ quote(config) }} train
 
+simulate-real config="configs/real-data.yaml":
+    uv run python -m cli --config {{ quote(config) }} simulate
+
 cli *args:
     uv run python -m cli {{ args }}

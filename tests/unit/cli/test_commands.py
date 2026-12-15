@@ -9,6 +9,7 @@ from cli import commands
 from cli.config import PipelineConfig, load_config
 from core.errors import ArtifactError, ConfigError
 from dataset.synthetic import SyntheticConfig, write_synthetic_csv
+from inference.credentials import BasicCredentials
 
 
 @pytest.fixture
@@ -90,15 +91,21 @@ def test_inference_can_read_the_ds_api(
     trained: PipelineConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     envelope = (trained.paths.fixtures / "online-warmup.json").read_bytes()
-    calls: list[str] = []
+    calls: list[tuple[str, str | None]] = []
 
-    def fake_fetch(url: str, _policy: object) -> bytes:
-        calls.append(url)
+    def fake_fetch(url: str, _policy: object, *, credentials: BasicCredentials | None) -> bytes:
+        calls.append((url, credentials.username if credentials else None))
         return envelope
 
     monkeypatch.setattr(commands, "fetch_envelope", fake_fetch)
-    decisions = commands.infer(trained, fixture=None, url="http://ds-api.local", mode=Mode.DRY_RUN)
-    assert calls == ["http://ds-api.local"]
+    monkeypatch.delenv("DS_API_USERNAME", raising=False)
+    monkeypatch.delenv("DS_API_PASSWORD", raising=False)
+    env_file = trained.paths.runs.parent / "ds-api.env"
+    env_file.write_text("DS_API_USERNAME=team\nDS_API_PASSWORD=secret\n", encoding="utf-8")
+    decisions = commands.infer(
+        trained, fixture=None, url="https://ds-api.local", mode=Mode.DRY_RUN, env_file=env_file
+    )
+    assert calls == [("https://ds-api.local", "team")]
     assert {d.outcome for d in decisions} == {Outcome.NOT_PUBLISHABLE}
 
 
@@ -111,6 +118,16 @@ def test_inference_needs_a_trained_bundle(config: PipelineConfig) -> None:
 def test_inference_needs_a_source(config: PipelineConfig) -> None:
     with pytest.raises(ConfigError, match="fixture path or a DS API url"):
         commands.infer(config, fixture=None, url=None, mode=Mode.DRY_RUN)
+
+
+def test_simulation_writes_a_report_and_chart_without_touching_the_bundle(
+    trained: PipelineConfig,
+) -> None:
+    before = commands.latest_bundle(trained)
+    report = commands.simulate(trained, symbol="SYM001", bars=60)
+    assert "SYM001" in report.read_text(encoding="utf-8")
+    assert (trained.paths.reports / "signals.svg").read_text(encoding="utf-8").startswith("<svg")
+    assert commands.latest_bundle(trained) == before
 
 
 def test_repository_config_matches_the_defaults() -> None:

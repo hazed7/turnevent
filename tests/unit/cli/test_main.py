@@ -17,7 +17,7 @@ def test_commands_report_what_they_did(
     assert main(["--config", str(config_file), "infer", "--fixture", str(fixture)]) == 0
     assert "publish" in capsys.readouterr().out
 
-    for command in ("audit", "train", "smoke"):
+    for command in ("audit", "train", "smoke", "simulate"):
         assert main(["--config", str(config_file), command]) == 0
         assert capsys.readouterr().out.strip()
 

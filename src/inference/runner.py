@@ -31,6 +31,7 @@ def run_inference(payload: str | bytes, bundle: LoadedBundle) -> InferenceBatch:
             results=(_without_prediction(rejected, WindowStatus.INVALID_INPUT, str(exc), bundle),),
         )
     return InferenceBatch(
+        contract_version=envelope.contract_version,
         generated_at=envelope.generated_at,
         model_version=bundle.manifest.model_version,
         envelope_error=None,

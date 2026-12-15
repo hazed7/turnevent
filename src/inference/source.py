@@ -1,5 +1,6 @@
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from http import HTTPStatus
@@ -11,6 +12,9 @@ from pydantic import PositiveFloat, PositiveInt
 
 from core.errors import SourceError
 from core.frozen import FrozenModel
+from inference.credentials import BasicCredentials
+
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 class RetryPolicy(FrozenModel):
@@ -55,10 +59,14 @@ def fetch_envelope(
     url: str,
     policy: RetryPolicy,
     *,
+    credentials: BasicCredentials | None = None,
     opener: Opener = urllib.request.urlopen,
     sleep: Callable[[float], None] = time.sleep,
 ) -> bytes:
     request = urllib.request.Request(url, headers={"Accept": "application/json"})  # noqa: S310
+    if credentials is not None:
+        _check_transport(url)
+        request.add_unredirected_header("Authorization", credentials.header())
     delays = iter(policy.delays())
     while True:
         try:
@@ -72,6 +80,14 @@ def fetch_envelope(
         if not error.retryable or delay is None:
             raise error
         sleep(delay)
+
+
+def _check_transport(url: str) -> None:
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" and parts.hostname not in _LOCAL_HOSTS:
+        raise SourceError(
+            "DS API credentials are sent only over https (or to localhost)", retryable=False
+        )
 
 
 def _retryable(status: int) -> bool:

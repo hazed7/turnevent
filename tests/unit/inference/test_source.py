@@ -1,3 +1,4 @@
+import http.client
 import io
 import urllib.error
 import urllib.request
@@ -7,6 +8,7 @@ from typing import Self
 import pytest
 
 from core.errors import SourceError
+from inference.credentials import BasicCredentials
 from inference.source import RetryPolicy, fetch_envelope, read_fixture
 
 URL = "http://ds-api.local/windows"
@@ -25,6 +27,7 @@ class _Server:
     def __init__(self, *outcomes: bytes | Exception) -> None:
         self.outcomes = list(outcomes)
         self.requests: list[tuple[str, float]] = []
+        self.authorization: list[str | None] = []
 
     @property
     def calls(self) -> int:
@@ -32,6 +35,7 @@ class _Server:
 
     def __call__(self, url: urllib.request.Request, /, *, timeout: float) -> _Body:
         self.requests.append((url.full_url, timeout))
+        self.authorization.append(url.get_header("Authorization"))
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, Exception):
             raise outcome
@@ -87,3 +91,42 @@ def test_fixture_is_read_as_bytes(tmp_path: Path) -> None:
     assert read_fixture(path) == b"{}"
     with pytest.raises(SourceError, match="cannot read fixture"):
         read_fixture(tmp_path / "absent.json")
+
+
+_CREDENTIALS = BasicCredentials.model_validate({"username": "team", "password": "secret"})
+
+
+@pytest.mark.parametrize("url", ["https://ds-api.example/windows", "http://localhost:8080/w"])
+def test_credentials_are_sent_as_basic_authorization(url: str) -> None:
+    server = _Server(b"{}")
+    fetch_envelope(url, RetryPolicy(), credentials=_CREDENTIALS, opener=server)
+    assert server.authorization == ["Basic dGVhbTpzZWNyZXQ="]
+
+
+def test_without_credentials_no_authorization_is_sent() -> None:
+    server = _Server(b"{}")
+    fetch_envelope(URL, RetryPolicy(), opener=server)
+    assert server.authorization == [None]
+
+
+def test_credentials_are_never_sent_over_plain_http() -> None:
+    server = _Server(b"{}")
+    with pytest.raises(SourceError, match="https") as caught:
+        fetch_envelope(URL, RetryPolicy(), credentials=_CREDENTIALS, opener=server)
+    assert server.calls == 0
+    assert not caught.value.retryable
+
+
+def test_authorization_is_not_forwarded_on_redirect() -> None:
+    request = urllib.request.Request("https://ds-api.example/w")
+    request.add_unredirected_header("Authorization", _CREDENTIALS.header())
+    redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+        request,
+        io.BytesIO(),
+        302,
+        "Found",
+        http.client.HTTPMessage(),
+        "https://elsewhere.example/w",
+    )
+    assert redirected is not None
+    assert redirected.get_header("Authorization") is None

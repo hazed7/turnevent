@@ -20,6 +20,7 @@ from dataset.loader import RawDataset, load_historical
 from dataset.manifest import build_dataset_manifest
 from dataset.preparation import read_preparation
 from dataset.synthetic import write_synthetic_csv
+from inference.credentials import DEFAULT_ENV_FILE, load_credentials
 from inference.runner import run_inference
 from inference.source import fetch_envelope, read_fixture
 from labels.definition import build_label_definition, summarize_labels
@@ -29,6 +30,9 @@ from reporting.data_audit import render_data_audit
 from reporting.evaluation import render_evaluation
 from reporting.model_card import render_model_card
 from reporting.online import render_online_inference
+from reporting.signal_chart import DEFAULT_BARS, render_signal_chart
+from reporting.simulation import render_simulation
+from simulation.replay import replay_test_period
 from training.export import (
     FEATURE_SCHEMA_FILE,
     LABEL_DEFINITION_FILE,
@@ -45,6 +49,7 @@ SMOKE_FIXTURES: Final = (
     "online-invalid-envelope.json",
 )
 COMPARED_LAG: Final = 0
+SIGNAL_CHART_FILE: Final = "signals.svg"
 
 
 def synthetic(config: PipelineConfig) -> Path:
@@ -136,15 +141,20 @@ def train(config: PipelineConfig) -> ModelManifest:
     return manifest
 
 
-def infer(
+def infer(  # noqa: PLR0913
     config: PipelineConfig,
     *,
     fixture: Path | None,
     url: str | None,
     mode: Mode,
     bundle: Path | None = None,
+    env_file: Path = DEFAULT_ENV_FILE,
 ) -> tuple[Decision, ...]:
-    payload = read_fixture(fixture) if fixture else fetch_envelope(_required(url), config.retry)
+    if fixture:
+        payload = read_fixture(fixture)
+    else:
+        credentials = load_credentials(env_file, os.environ)
+        payload = fetch_envelope(_required(url), config.retry, credentials=credentials)
     loaded = load_bundle(bundle or latest_bundle(config))
     runs = config.paths.runs
     publisher = Publisher(
@@ -166,6 +176,25 @@ def smoke(config: PipelineConfig, bundle: Path | None = None) -> Path:
     }
     report = config.paths.reports / "online-inference.md"
     write_text_atomic(report, render_online_inference(runs, loaded.manifest.model_version))
+    return report
+
+
+def simulate(
+    config: PipelineConfig,
+    *,
+    bundle: Path | None = None,
+    symbol: str | None = None,
+    offset: int = 0,
+    bars: int = DEFAULT_BARS,
+) -> Path:
+    directory = bundle or latest_bundle(config)
+    loaded = load_bundle(directory)
+    raw, clean = _load(config)
+    replay = replay_test_period(clean, raw.source.sha256, loaded, directory)
+    chart = render_signal_chart(replay, symbol=symbol, offset=offset, bars=bars)
+    report = config.paths.reports / "simulation.md"
+    write_text_atomic(config.paths.reports / SIGNAL_CHART_FILE, chart.svg)
+    write_text_atomic(report, render_simulation(replay.report, SIGNAL_CHART_FILE, chart.caption))
     return report
 
 
