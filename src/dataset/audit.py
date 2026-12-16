@@ -7,6 +7,7 @@ from core.frozen import FrozenModel
 from core.runtime import RuntimeInfo
 from dataset.cleaning import CleanDataset, CleaningReport
 from dataset.loader import RawDataset, SourceInfo
+from dataset.preparation import PreparationRecord
 
 AUDIT_SCHEMA_VERSION: Final = "1.0.0"
 
@@ -33,6 +34,7 @@ class SymbolCoverage(FrozenModel):
 class DataAudit(FrozenModel):
     schema_version: str = AUDIT_SCHEMA_VERSION
     source: SourceInfo
+    preparation: PreparationRecord | None
     loaded_columns: tuple[str, ...]
     rows_raw: int
     rows_clean: int
@@ -52,6 +54,7 @@ def build_data_audit(
     runtime: RuntimeInfo,
     *,
     interval_ms: int = BAR_INTERVAL_MS,
+    preparation: PreparationRecord | None = None,
 ) -> DataAudit:
     steps = clean.frame.groupby(Column.SYMBOL)[Column.TIMESTAMP].diff()
     coverage = _symbol_coverage(clean.frame, steps, interval_ms)
@@ -59,6 +62,7 @@ def build_data_audit(
 
     return DataAudit(
         source=raw.source,
+        preparation=preparation,
         loaded_columns=tuple(str(column) for column in raw.frame.columns),
         rows_raw=len(raw.frame),
         rows_clean=len(clean.frame),

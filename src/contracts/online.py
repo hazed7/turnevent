@@ -82,6 +82,7 @@ type WindowItem = Annotated[ReadyWindow | PendingWindow, Discriminator("state")]
 
 
 class _Envelope(FrozenModel):
+    contract_version: Annotated[str | int | None, Field(alias="contractVersion")] = None
     timeframe: str
     lookback_steps: Annotated[int, Field(alias="lookbackSteps")]
     feature_columns: Annotated[tuple[str, ...], Field(alias="featureColumns")]
@@ -99,6 +100,7 @@ class _Envelope(FrozenModel):
 
 
 class OnlineBatch(FrozenModel):
+    contract_version: str | None
     generated_at: AwareDatetime
     items: tuple[ReadyWindow | PendingWindow | RejectedWindow, ...]
 
@@ -114,7 +116,9 @@ def parse_envelope(payload: str | bytes) -> OnlineBatch:
             f"invalid DS API envelope: {_describe(exc, skip=0, root='envelope')}"
         ) from exc
 
+    version = envelope.contract_version
     return OnlineBatch(
+        contract_version=None if version is None else str(version),
         generated_at=envelope.generated_at,
         items=tuple(_parse_item(item) for item in envelope.items),
     )

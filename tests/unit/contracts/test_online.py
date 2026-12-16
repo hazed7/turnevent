@@ -96,6 +96,8 @@ def test_item_that_is_not_an_object_is_rejected(load_fixture: LoadFixture) -> No
         ("featureColumns", ["rd_value", "open", "high", "low", "close", "volume", "rating"]),
         ("generatedAt", "2026-10-16T12:00:05"),
         ("items", None),
+        ("contractVersion", ["1"]),
+        ("unexpectedField", "x"),
     ],
 )
 def test_envelope_header_must_match_contract(
@@ -110,3 +112,15 @@ def test_envelope_header_must_match_contract(
 def test_malformed_json_is_invalid_input() -> None:
     with pytest.raises(InvalidInputError):
         parse_envelope("{not json")
+
+
+@pytest.mark.parametrize(("value", "expected"), [("1.0", "1.0"), (2, "2")])
+def test_contract_version_is_accepted_and_kept(
+    load_fixture: LoadFixture, value: object, expected: str
+) -> None:
+    envelope = load_fixture("online-ready.json")
+    assert parse_envelope(json.dumps(envelope)).contract_version is None
+    envelope["contractVersion"] = value
+    batch = parse_envelope(json.dumps(envelope))
+    assert batch.contract_version == expected
+    assert all(isinstance(item, ReadyWindow) for item in batch.items)

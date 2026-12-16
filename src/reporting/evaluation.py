@@ -11,6 +11,13 @@ ALGORITHM_NAMES = {
     Algorithm.HIST_GRADIENT_BOOSTING: "HistGradientBoosting",
 }
 
+_EXPERIMENT_REASON = (
+    "Основной алгоритм — LogisticRegression; HistGradientBoosting — единственная "
+    "альтернатива. Причина эксперимента: метка — пороговое правило по ценам (экстремум "
+    "окна и откат относительно ATR), а линейная модель не выражает такие условия "
+    "«и/если»; деревья решений их выражают. "
+)
+
 _PREDICTOR_NAMES = {
     Predictor.MAJORITY: "majority (no-skill)",
     Predictor.RD_VALUE_RULE: "rule: rd_value extremum",
@@ -174,8 +181,9 @@ def _algorithms(report: EvaluationReport) -> tuple[str, ...]:
         selection = f"В bundle включён единственный настроенный алгоритм: **{selected}**."
     else:
         selection = f"В bundle включён алгоритм с лучшим macro F1 на validation: **{selected}**."
+    reason = _EXPERIMENT_REASON if len(report.validation_by_algorithm) > 1 else ""
     intro = (
-        f"Проверены алгоритмы: {candidates}. "
+        f"{reason}Проверены алгоритмы: {candidates}. "
         "Порог TURN-классов подобран на validation для каждого. "
         f"{selection} Test в выборе не участвовал."
     )

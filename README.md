@@ -28,7 +28,14 @@ just check      # линтеры, mypy, тесты
 - `train` обучает модель, сохраняет бандл и пишет `evaluation.md` и `model-card.md`
 - `infer --fixture fixtures/online-ready.json` прогоняет один конверт из файла
 - `infer --url <endpoint> --mode shadow` берёт конверт с API и пишет сигналы в shadow
+  (только https, кроме localhost). Логин и пароль для Basic-авторизации берутся из
+  переменных `DS_API_USERNAME` и `DS_API_PASSWORD` или из файла `.env` (образец —
+  `.env.example`, другой файл — `--env-file`). Без них API вызывается без авторизации
 - `smoke` прогоняет все фикстуры и пишет `reports/online-inference.md`
+- `simulate` прогоняет готовую модель по её test-периоду и пишет `reports/simulation.md` с
+  доходностью лонгов и шортов без комиссии и график сигналов `signals.svg`. Актив и участок графика
+  задаются через `--symbol`, `--offset`, `--bars`. Цены на графике — в процентах от начала, но
+  по реальным данным его всё равно нельзя публиковать без разрешения
 - `all` выполняет аудит, обучение и smoke на существующих данных, без генерации синтетики
 
 Результаты `infer` складываются в `runs/`: в `telemetry.jsonl` попадает каждое окно, в
@@ -54,6 +61,7 @@ src/
   training/    сплит, бейзлайны, модель, метрики, экспорт
   inference/   обработка окон API
   adapter/     сигналы BUY/SELL, дедупликация, shadow
+  simulation/  упрощённая симуляция торгов на test
   reporting/   отчёты
   cli/         команды
 ```

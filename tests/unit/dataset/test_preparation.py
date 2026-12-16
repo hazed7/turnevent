@@ -10,7 +10,14 @@ import pytest
 from contracts.market import HISTORICAL_COLUMNS, MODEL_INPUT_COLUMNS
 from core.errors import DataContractError
 from dataset.loader import load_historical
-from dataset.preparation import CHECKSUMS, Selection, prepare_dataset
+from dataset.preparation import (
+    CHECKSUMS,
+    PreparationRecord,
+    Selection,
+    preparation_manifest_path,
+    prepare_dataset,
+    read_preparation,
+)
 
 START = 1792368000000
 
@@ -207,3 +214,34 @@ def test_failed_manifest_publication_rolls_back_only_own_parquet(
     assert not output.exists()
     assert manifest.read_text() == "concurrent writer"
     assert not list(tmp_path.glob(".prepare-*"))
+
+
+def test_preparation_record_ties_exclusion_to_the_prepared_file(tmp_path: Path) -> None:
+    output = tmp_path / "prepared.parquet"
+    prepare_dataset(_source(tmp_path), output)
+    loaded = load_historical(output)
+    record = read_preparation(output, loaded.source.sha256)
+    assert record == PreparationRecord(
+        manifest_file="prepared.parquet.manifest.json",
+        source_files=3,
+        excluded_columns=("signal_barrier",),
+    )
+    assert read_preparation(tmp_path / "missing.parquet", loaded.source.sha256) is None
+    with pytest.raises(DataContractError, match="does not describe"):
+        read_preparation(output, "0" * 64)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "{",
+        '["not", "an", "object"]',
+        '{"output_sha256": "SHA", "excluded_columns": "signal_barrier", "selected_files": 1}',
+        '{"output_sha256": "SHA", "excluded_columns": [], "selected_files": true}',
+    ],
+)
+def test_rejects_malformed_preparation_manifest(tmp_path: Path, content: str) -> None:
+    dataset = tmp_path / "prepared.parquet"
+    preparation_manifest_path(dataset).write_text(content, encoding="utf-8")
+    with pytest.raises(DataContractError):
+        read_preparation(dataset, "SHA")

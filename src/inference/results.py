@@ -50,6 +50,7 @@ class WindowResult(FrozenModel):
 
 
 class InferenceBatch(FrozenModel):
+    contract_version: str | None = None
     generated_at: AwareDatetime | None
     model_version: str
     envelope_error: str | None

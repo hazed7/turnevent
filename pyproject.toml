@@ -88,6 +88,7 @@ root_packages = [
     "training",
     "inference",
     "adapter",
+    "simulation",
     "reporting",
     "cli",
 ]
@@ -98,7 +99,7 @@ type = "layers"
 layers = [
     "(cli)",
     "(reporting)",
-    "(adapter)",
+    "(adapter) | (simulation)",
     "(inference) | (training)",
     "(artifact)",
     "(features) | (labels)",

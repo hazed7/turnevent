@@ -39,6 +39,7 @@ class Decision(FrozenModel):
     outcome: Outcome
     outcome_reason: str | None
     payload: SignalPayload | None
+    contract_version: str | None = None
 
 
 class DecisionLayer(Protocol):
@@ -84,7 +85,10 @@ class Publisher:
         return Source.SHADOW if self.mode is Mode.SHADOW else Source.ML
 
     def publish(self, batch: InferenceBatch) -> tuple[Decision, ...]:
-        return tuple(self._decide(result) for result in batch.results)
+        return tuple(
+            self._decide(result).model_copy(update={"contract_version": batch.contract_version})
+            for result in batch.results
+        )
 
     def _decide(self, result: WindowResult) -> Decision:
         try:

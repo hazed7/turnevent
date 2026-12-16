@@ -128,8 +128,10 @@ def test_fixture_runs_end_to_end_without_publishing_errors(
     bundle: LoadedBundle = load_bundle(trained_bundle_dir)
     envelope = load_fixture("online-ready.json")
     envelope["items"] += load_fixture("online-invalid.json")["items"]
+    envelope["contractVersion"] = "1.0"
     batch = run_inference(json.dumps(envelope), bundle)
     decisions = _shadow(tmp_path).publish(batch)
+    assert {decision.contract_version for decision in decisions} == {"1.0"}
     sent = {p["symbol"] for p in _outbox(tmp_path / "outbox.jsonl")}
     assert len(decisions) == len(envelope["items"])
     assert not any(symbol.startswith("BAD") for symbol in sent)
